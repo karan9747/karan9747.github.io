@@ -1,0 +1,64 @@
+name: Preserve legacy public website URLs
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Generate public redirect pages
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import html, json
+          base = Path('site')
+          portfolio = 'https://karanraju.fyi/'
+          venue = 'https://rhythmnrails.com/'
+          mapping = {
+              'index.html': portfolio,
+              'resume/index.html': portfolio + 'resume.html',
+              'resume/public/karan_resume.html': portfolio + 'resume.html',
+              'rr-stage-preview/index.html': venue + 'holiday.html',
+              'rr-stage-preview/menu/index.html': venue + 'menu/',
+              'rr-stage-preview/stage/index.html': venue + 'stage/',
+              'memeOfTheDay/index.html': portfolio + 'legacy/memeOfTheDay/',
+              'memeOfTheDay/solution/solution.html': portfolio + 'legacy/memeOfTheDay/solution/solution.html',
+              'html-portfolio/index.html': portfolio + 'legacy/html-portfolio/',
+              'html-portfolio/solution.html': portfolio + 'legacy/html-portfolio/solution.html',
+              'html-portfolio/public/about.html': portfolio + 'legacy/html-portfolio/public/about.html',
+              'html-portfolio/public/contact.html': portfolio + '#contact',
+              'html-portfolio/public/birthday-invite.html': portfolio + 'legacy/html-portfolio/public/birthday-invite.html',
+              'html-portfolio/public/movie-ranking.html': portfolio + 'legacy/html-portfolio/public/movie-ranking.html',
+              'RhythmAndRolls/index.html': venue,
+          }
+          for file in ['desktop.html','holiday.html','mobile.html','electric.html','neon.html','sunset.html','analytics/report.html']:
+              mapping['RhythmAndRolls/'+file] = venue+file
+          for section in ['menu','events','stage','privacy','terms','visitors']:
+              mapping['RhythmAndRolls/'+section+'/index.html'] = venue+section+'/'
+          for file, target in mapping.items():
+              path = base/file
+              path.parent.mkdir(parents=True, exist_ok=True)
+              safe = html.escape(target, quote=True)
+              code = 'const u=new URL('+json.dumps(target)+');if(location.search)u.search=location.search;if(location.hash&&!u.hash)u.hash=location.hash;location.replace(u.href);'
+              path.write_text('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page moved</title><link rel="canonical" href="'+safe+'"><meta http-equiv="refresh" content="0;url='+safe+'"><script>'+code+'</script></head><body><p>This page has moved. <a href="'+safe+'">Continue to the current site.</a></p></body></html>')
+          (base/'redirect-ready.html').write_text('<!doctype html><title>Redirect service active</title><p>Redirect service active.</p>')
+          (base/'404.html').write_text('''<!doctype html><title>Continue to the current site</title><script>const p=location.pathname;let target='https://karanraju.fyi/';if(p.startsWith('/RhythmAndRolls/'))target='https://rhythmnrails.com/'+p.slice(16);else if(p.startsWith('/rr-stage-preview/'))target='https://rhythmnrails.com/'+p.slice(18);else if(p.startsWith('/resume/'))target='https://karanraju.fyi/resume.html';else if(p.startsWith('/memeOfTheDay/')||p.startsWith('/html-portfolio/'))target='https://karanraju.fyi/legacy'+p;const u=new URL(target);if(location.search)u.search=location.search;if(location.hash)u.hash=location.hash;location.replace(u.href);</script><p><a href="https://karanraju.fyi/">Continue to current portfolio</a></p>''')
+          PY
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - name: Deploy Pages
+        uses: actions/deploy-pages@v4
